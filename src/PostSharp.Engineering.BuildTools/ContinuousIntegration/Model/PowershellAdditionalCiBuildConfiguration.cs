@@ -115,12 +115,23 @@ public class PowershellAdditionalCiBuildConfiguration : AdditionalCiBuildConfigu
                              this.EffectiveReuseLastSuccessfulBuild ) )
                 .ToList();
 
+            // A stage that reuses the last successful build takes every product dependency that way. Otherwise each
+            // dependency is taken as the main build takes it: a dependency taken from the chain of a last successful
+            // build must not become an ordinary snapshot dependency, which would trigger a newer build of its producer.
             snapshotDependencies.AddRange(
-                productDependencies.Select( d => new TeamCitySnapshotDependency(
-                                                d.Definition.CiConfiguration.BuildTypes[d.Configuration],
-                                                true,
-                                                $"+:{d.Definition.GetPrivateArtifactsDirectory( d.Configuration ).Replace( Path.DirectorySeparatorChar, '/' )}/**/*=>dependencies/{d.Key}",
-                                                ReuseBuilds: reuseBuilds ) ) );
+                productDependencies.Select( d =>
+                {
+                    var artifactRules =
+                        $"+:{d.Definition.GetPrivateArtifactsDirectory( d.Configuration ).Replace( Path.DirectorySeparatorChar, '/' )}/**/*=>dependencies/{d.Key}";
+
+                    return reuseBuilds == ReuseBuilds.LastSuccessful
+                        ? new TeamCitySnapshotDependency(
+                            d.Definition.CiConfiguration.BuildTypes[d.Configuration],
+                            true,
+                            artifactRules,
+                            ReuseBuilds: reuseBuilds )
+                        : ConfigurationProperties.CreateDependencySnapshot( d, artifactsConfiguration, artifactRules );
+                } ) );
 
             // Both steps below read a file that a stage of this product published, so they belong to a configuration
             // that waits for such a stage. A configuration that takes only the artifacts of other products has no
