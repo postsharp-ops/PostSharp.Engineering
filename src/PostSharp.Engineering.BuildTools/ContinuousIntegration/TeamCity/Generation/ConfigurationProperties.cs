@@ -57,12 +57,57 @@ internal class ConfigurationProperties
         DependencyConfiguration dependency,
         BuildConfiguration configuration,
         string artifactRules )
-        => new(
+    {
+        var pickup = GetArtifactPickup( dependency.ArtifactPickup, dependency.Parametrized?.ArtifactPickup, configuration );
+
+        return new TeamCitySnapshotDependency(
             dependency.Definition.CiConfiguration.BuildTypes[dependency.Configuration],
             true,
             artifactRules,
-            ReuseBuilds: dependency.ArtifactPickup == DependencyArtifactPickup.LastSuccessful ? ReuseBuilds.LastSuccessful : ReuseBuilds.Default,
-            Branch: dependency.ArtifactPickup == DependencyArtifactPickup.LastSuccessful && configuration == BuildConfiguration.Public
+            ReuseBuilds: pickup switch
+            {
+                DependencyArtifactPickup.Snapshot => ReuseBuilds.Default,
+                DependencyArtifactPickup.LastSuccessful => ReuseBuilds.LastSuccessful,
+                DependencyArtifactPickup.LastSuccessfulChain => ReuseBuilds.LastSuccessfulUnsynchronized,
+                DependencyArtifactPickup.FromChain => ReuseBuilds.SameChainArtifactsOnly,
+                _ => throw new ArgumentOutOfRangeException( nameof(dependency), pickup, "Unknown artifact pickup." )
+            },
+            Branch: pickup == DependencyArtifactPickup.LastSuccessful && configuration == BuildConfiguration.Public
                 ? dependency.Definition.ReleaseBranch
                 : null );
+    }
+
+    /// <summary>
+    /// Gets the artifact pickup that a build configuration of the consumer uses for a dependency whose effective pickup is
+    /// <paramref name="pickup"/> and whose pickup declared at the use site, if any, is <paramref name="declaredPickup"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The public build has no chain to take dependencies from. Public builds of a family released by a consolidated
+    /// build exist only on its release branch, while the public build of the consumer runs on its development branch, and
+    /// a snapshot dependency cannot name a branch: it would look for them on the development branch. So a
+    /// <see cref="DependencyArtifactPickup.LastSuccessfulChain"/> dependency and the transitive dependencies it imposes
+    /// <see cref="DependencyArtifactPickup.FromChain"/> on take <see cref="DependencyArtifactPickup.LastSuccessful"/>,
+    /// pinned to the release branch: the deployment of the family makes these builds in one chain.
+    /// </para>
+    /// <para>
+    /// A dependency declared <see cref="DependencyArtifactPickup.FromChain"/> at the use site takes a
+    /// <see cref="DependencyArtifactPickup.Snapshot"/> dependency, as an undecorated declaration would. The consumer
+    /// needs that dependency for itself, and the last public build on its release branch, made when it was last
+    /// deployed, can be older than the consumer needs: Metalama.Vsx failed to restore a Backstage package added since.
+    /// </para>
+    /// </remarks>
+    internal static DependencyArtifactPickup GetArtifactPickup(
+        DependencyArtifactPickup pickup,
+        DependencyArtifactPickup? declaredPickup,
+        BuildConfiguration configuration )
+        => configuration != BuildConfiguration.Public
+            ? pickup
+            : pickup switch
+            {
+                DependencyArtifactPickup.LastSuccessfulChain => DependencyArtifactPickup.LastSuccessful,
+                DependencyArtifactPickup.FromChain when declaredPickup == DependencyArtifactPickup.FromChain => DependencyArtifactPickup.Snapshot,
+                DependencyArtifactPickup.FromChain => DependencyArtifactPickup.LastSuccessful,
+                _ => pickup
+            };
 }

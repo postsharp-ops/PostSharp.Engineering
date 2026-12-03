@@ -656,8 +656,9 @@ internal static class TeamCitySettingsFile
         // and additional named deployments depend on the Build configuration alone.
         if ( includeCrossDependencies && !isStandalone )
         {
-            // Aliased + LastSuccessful deps must be excluded: we don't snapshot-depend on them for the consumer's build,
-            // and the same applies to deployment.
+            // Only Snapshot deps chain their deployment. A LastSuccessful dep is not built by the consumer's chain. A
+            // LastSuccessfulChain dep reuses a build that may be older than the head of its branch, and its deployment
+            // would deploy that head, or trigger a build of it; a FromChain dep comes from the chain of such a dep.
             var parametrizedDeploymentDependencies = product.ParametrizedDependencies
                 .Where( d => d.ArtifactPickup == DependencyArtifactPickup.Snapshot )
                 .Select( d => d.Definition );
@@ -821,6 +822,7 @@ internal static class TeamCitySettingsFile
         {
             // For consolidated products, include both ParametrizedDependencies and SourceDependencies,
             // deduplicated by build type.
+            // As for the deployment, only Snapshot deps chain their merge: the other pickup modes do not build the dependency.
             snapshotDependencies =
                 product.ParametrizedDependencies
                     .Where( d => d.ArtifactPickup == DependencyArtifactPickup.Snapshot

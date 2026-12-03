@@ -54,11 +54,18 @@ public static partial class MetalamaVsxDependencies
                 DevelopmentDependencies.PostSharpEngineering,
 
                 // Metalama.Vsx merges the Backstage assemblies into Metalama.Repacked, so it needs the package source mapping
-                // and the version of Backstage in addition to those of Metalama.
-                BackstageDependencies.V2027_0.Backstage,
+                // and the version of Backstage in addition to those of Metalama. It must be the build of Backstage that
+                // Metalama was built against, so it comes from the chain of Metalama. A snapshot dependency of its own
+                // would bring a newer build of Backstage into the chain, which would make the last successful build of
+                // Metalama unsuitable and trigger a new one: TeamCity allows one build per configuration in a chain.
+                BackstageDependencies.V2027_0.Backstage.ToDependency().WithArtifactsFromChain(),
+
+                // The last successful build of Metalama, reused rather than triggered, with the builds of Metalama.Compiler
+                // and Backstage that it was built against. Taking each of them from its own last successful build, as
+                // WithLastSuccessfulOnly does, fails the restore whenever one of them was built again since.
                 MetalamaDependencies.V2027_0.Metalama
                     .ToDependency( _metalamaConfigurations )
-                    .WithLastSuccessfulOnly(),
+                    .WithLastSuccessfulChain(),
 
                 // The canonical variant of Metalama.Vsx is built on Metalama 2027.0, which supports the projects that use
                 // Metalama 2026.1 or later. The 2026.0 variant still needs Metalama 2026.0. Metalama 2026.0 is released:
