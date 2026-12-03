@@ -125,13 +125,37 @@ public sealed class LastSuccessfulChainPickupTests
     }
 
     [Fact]
-    public void MetalamaVsx20270_PublicBuild_NamesNoBranchForTheChain()
+    public void MetalamaVsx20270_PublicBuild_TakesTheLastSuccessfulBuildsOfTheReleaseBranches()
     {
-        // A snapshot dependency cannot name a branch: TeamCity takes the branch of the same name as the consumer's.
+        // Public builds of Metalama exist only on its release branch, and a snapshot dependency cannot name a branch.
         var code = this.GenerateDependencies( BuildConfiguration.Public );
 
-        Assert.DoesNotContain( "buildRule", GetBlocks( code, "Metalama_Metalama20270_Metalama_PublicBuild" ).Artifacts, StringComparison.Ordinal );
+        foreach ( var (buildTypeId, branch) in new[]
+                 {
+                     ("Metalama_Metalama20270_Metalama_PublicBuild", MetalamaDependencies.V2027_0.Metalama.ReleaseBranch),
+                     ("Metalama_Metalama20270_MetalamaCompiler_PublicBuild", MetalamaDependencies.V2027_0.MetalamaCompiler.ReleaseBranch),
+                     ("Backstage_Backstage20270_PublicBuild", BackstageDependencies.V2027_0.Backstage.ReleaseBranch)
+                 } )
+        {
+            var blocks = GetBlocks( code, buildTypeId );
+            Assert.Null( blocks.Snapshot );
+            Assert.Contains( $"buildRule = lastSuccessful(branch = \"{branch}\")", blocks.Artifacts, StringComparison.Ordinal );
+        }
+
+        Assert.DoesNotContain( "snapshot(", code, StringComparison.Ordinal );
     }
+
+    [Theory]
+    [InlineData( DependencyArtifactPickup.LastSuccessfulChain, BuildConfiguration.Debug, DependencyArtifactPickup.LastSuccessfulChain )]
+    [InlineData( DependencyArtifactPickup.FromChain, BuildConfiguration.Release, DependencyArtifactPickup.FromChain )]
+    [InlineData( DependencyArtifactPickup.LastSuccessfulChain, BuildConfiguration.Public, DependencyArtifactPickup.LastSuccessful )]
+    [InlineData( DependencyArtifactPickup.FromChain, BuildConfiguration.Public, DependencyArtifactPickup.LastSuccessful )]
+    [InlineData( DependencyArtifactPickup.Snapshot, BuildConfiguration.Public, DependencyArtifactPickup.Snapshot )]
+    public void GetArtifactPickup_FallsBackToLastSuccessfulInThePublicBuild(
+        DependencyArtifactPickup pickup,
+        BuildConfiguration configuration,
+        DependencyArtifactPickup expected )
+        => Assert.Equal( expected, ConfigurationProperties.GetArtifactPickup( pickup, configuration ) );
 
     private string GenerateDependencies( BuildConfiguration configuration )
     {

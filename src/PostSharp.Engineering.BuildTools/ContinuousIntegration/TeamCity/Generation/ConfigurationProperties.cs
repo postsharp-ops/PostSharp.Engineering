@@ -53,28 +53,45 @@ internal class ConfigurationProperties
     /// Creates the snapshot dependency of a build configuration of the product on the build of a dependency, which takes
     /// the same build of the dependency as the build of the product in the same chain.
     /// </summary>
-    /// <remarks>
-    /// Only <see cref="DependencyArtifactPickup.LastSuccessful"/> names a branch for the public configuration. The
-    /// other modes resolve the build through the chain, where TeamCity takes the branch of the dependency that has the
-    /// same name as the branch of the consumer's build.
-    /// </remarks>
     public static TeamCitySnapshotDependency CreateDependencySnapshot(
         DependencyConfiguration dependency,
         BuildConfiguration configuration,
         string artifactRules )
-        => new(
+    {
+        var pickup = GetArtifactPickup( dependency.ArtifactPickup, configuration );
+
+        return new TeamCitySnapshotDependency(
             dependency.Definition.CiConfiguration.BuildTypes[dependency.Configuration],
             true,
             artifactRules,
-            ReuseBuilds: dependency.ArtifactPickup switch
+            ReuseBuilds: pickup switch
             {
                 DependencyArtifactPickup.Snapshot => ReuseBuilds.Default,
                 DependencyArtifactPickup.LastSuccessful => ReuseBuilds.LastSuccessful,
                 DependencyArtifactPickup.LastSuccessfulChain => ReuseBuilds.LastSuccessfulUnsynchronized,
                 DependencyArtifactPickup.FromChain => ReuseBuilds.SameChainArtifactsOnly,
-                _ => throw new ArgumentOutOfRangeException( nameof(dependency), dependency.ArtifactPickup, "Unknown artifact pickup." )
+                _ => throw new ArgumentOutOfRangeException( nameof(dependency), pickup, "Unknown artifact pickup." )
             },
-            Branch: dependency.ArtifactPickup == DependencyArtifactPickup.LastSuccessful && configuration == BuildConfiguration.Public
+            Branch: pickup == DependencyArtifactPickup.LastSuccessful && configuration == BuildConfiguration.Public
                 ? dependency.Definition.ReleaseBranch
                 : null );
+    }
+
+    /// <summary>
+    /// Gets the artifact pickup that a build configuration of the consumer uses for a dependency whose effective pickup is
+    /// <paramref name="pickup"/>.
+    /// </summary>
+    /// <remarks>
+    /// The public build takes <see cref="DependencyArtifactPickup.LastSuccessful"/> instead of
+    /// <see cref="DependencyArtifactPickup.LastSuccessfulChain"/> and <see cref="DependencyArtifactPickup.FromChain"/>.
+    /// Public builds of a released family exist only on its release branch, while the public build of the consumer runs
+    /// on its development branch, and a snapshot dependency cannot name a branch: it would look for them on the
+    /// development branch. The last successful public builds on the release branches are consistent with each other
+    /// anyway, because the deployment of the family makes them in one chain.
+    /// </remarks>
+    internal static DependencyArtifactPickup GetArtifactPickup( DependencyArtifactPickup pickup, BuildConfiguration configuration )
+        => configuration == BuildConfiguration.Public
+           && pickup is DependencyArtifactPickup.LastSuccessfulChain or DependencyArtifactPickup.FromChain
+            ? DependencyArtifactPickup.LastSuccessful
+            : pickup;
 }

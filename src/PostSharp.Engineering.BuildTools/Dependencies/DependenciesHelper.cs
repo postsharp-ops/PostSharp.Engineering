@@ -63,57 +63,88 @@ internal static class DependenciesHelper
             return true;
         }
 
+        // A direct dependency that CI takes from the chain of another dependency is resolved, by default, from the build
+        // that the manifest of that other dependency names, as its transitive dependencies are: its own last build is
+        // not necessarily the one the other dependency was built against. It is resolved directly only when no manifest
+        // names it, for instance when the other dependency comes from a feed. A source set explicitly is kept.
+        static bool IsResolvedFromChain( ResolvedDependency dependency )
+            => dependency.Parametrized?.ArtifactPickup == DependencyArtifactPickup.FromChain
+               && dependency.Source.Origin == DependencyConfigurationOrigin.Default;
+
         TeamCityClient? tc = null;
-        var iterationDependencies = dependencies.ToImmutableDictionary( d => d.Key, d => d );
-        var dependencyDictionary = dependencies.ToImmutableDictionary( d => d.Key, d => d );
+        var dependencyDictionary = dependencies.Where( d => !IsResolvedFromChain( d ) ).ToImmutableDictionary( d => d.Key, d => d );
 
-        while ( iterationDependencies.Count > 0 )
+        if ( !ResolveIteratively( dependencyDictionary ) )
         {
-            // Don't try to connect to TeamCity if no dependency is a build server dependency
-            // to allow for build without access to TeamCity.
-            if ( tc == null && iterationDependencies.Values.Any( d => d.Source.SourceKind == DependencySourceKind.BuildServer ) )
-            {
-                if ( !TeamCityHelper.TryConnectTeamCity( context, out tc ) )
-                {
-                    return false;
-                }
-            }
+            return false;
+        }
 
-            if ( tc != null && !ResolveBuildNumbersFromBranches( context, configuration, tc, iterationDependencies, update ) )
-            {
-                return false;
-            }
+        var unresolvedChainDependencies = dependencies
+            .Where( d => IsResolvedFromChain( d ) && !dependencyDictionary.ContainsKey( d.Key ) )
+            .ToImmutableDictionary( d => d.Key, d => d );
 
-            if ( !ResolveLocalDependencies( context, iterationDependencies ) ||
-                 !ResolveRestoredDependencies( context, iterationDependencies ) )
+        if ( unresolvedChainDependencies.Count > 0 )
+        {
+            dependencyDictionary = dependencyDictionary.AddRange( unresolvedChainDependencies );
+
+            if ( !ResolveIteratively( unresolvedChainDependencies ) )
             {
                 return false;
             }
-
-            // Download build server dependencies.
-            if ( tc != null && !DownloadArtifacts( context, tc, iterationDependencies, cachedOnly ) )
-            {
-                return false;
-            }
-
-            // Find implicit transitive dependencies.
-            if ( !TryGetTransitiveDependencies(
-                    context,
-                    dependencyDictionary,
-                    iterationDependencies,
-                    dependenciesConfigurationFile,
-                    out var newDependencies ) )
-            {
-                return false;
-            }
-
-            iterationDependencies = newDependencies;
-            dependencyDictionary = dependencyDictionary.AddRange( newDependencies );
         }
 
         context.Console.WriteSuccess( $"{(update ? "Updating" : "Fetching")} build artifacts was successful" );
 
         return true;
+
+        bool ResolveIteratively( ImmutableDictionary<string, ResolvedDependency> iterationDependencies )
+        {
+            while ( iterationDependencies.Count > 0 )
+            {
+                // Don't try to connect to TeamCity if no dependency is a build server dependency
+                // to allow for build without access to TeamCity.
+                if ( tc == null && iterationDependencies.Values.Any( d => d.Source.SourceKind == DependencySourceKind.BuildServer ) )
+                {
+                    if ( !TeamCityHelper.TryConnectTeamCity( context, out tc ) )
+                    {
+                        return false;
+                    }
+                }
+
+                if ( tc != null && !ResolveBuildNumbersFromBranches( context, configuration, tc, iterationDependencies, update ) )
+                {
+                    return false;
+                }
+
+                if ( !ResolveLocalDependencies( context, iterationDependencies ) ||
+                     !ResolveRestoredDependencies( context, iterationDependencies ) )
+                {
+                    return false;
+                }
+
+                // Download build server dependencies.
+                if ( tc != null && !DownloadArtifacts( context, tc, iterationDependencies, cachedOnly ) )
+                {
+                    return false;
+                }
+
+                // Find implicit transitive dependencies.
+                if ( !TryGetTransitiveDependencies(
+                        context,
+                        dependencyDictionary,
+                        iterationDependencies,
+                        dependenciesConfigurationFile,
+                        out var newDependencies ) )
+                {
+                    return false;
+                }
+
+                iterationDependencies = newDependencies;
+                dependencyDictionary = dependencyDictionary.AddRange( newDependencies );
+            }
+
+            return true;
+        }
     }
 
     private static bool TryGetTransitiveDependencies(
@@ -170,6 +201,17 @@ internal static class DependenciesHelper
                 }
 
                 var key = transitiveParametrizedDependency?.Key ?? name;
+
+                // A direct dependency that CI takes from the chain of another dependency must get the build named in the
+                // manifest of that dependency. Another dependency, such as one taken from its own last successful build,
+                // may name another build of it, possibly in another configuration.
+                if ( context.Product.TryGetDependency( key, out var declaredDependency )
+                     && declaredDependency.ArtifactPickup == DependencyArtifactPickup.FromChain
+                     && directDependency.Parametrized?.ArtifactPickup is not (DependencyArtifactPickup.LastSuccessfulChain
+                         or DependencyArtifactPickup.FromChain) )
+                {
+                    continue;
+                }
 
                 if ( newDependenciesBuilder.ContainsKey( key ) )
                 {
@@ -330,7 +372,9 @@ internal static class DependenciesHelper
             var buildId = buildSpec as CiBuildId;
             CiBuildId resolvedBuildId;
 
-            if ( buildId != null && !update )
+            // A transitive dependency is the build that the manifest of its parent names, i.e. the build that the parent
+            // was built against, so updating it to the latest build of its branch would make the two inconsistent.
+            if ( buildId != null && (!update || dependency.Source.Origin == DependencyConfigurationOrigin.Transitive) )
             {
                 resolvedBuildId = buildId;
             }
