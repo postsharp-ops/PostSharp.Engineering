@@ -34,7 +34,9 @@ public record DependencyConfiguration( DependencyDefinition Definition, BuildCon
     /// Gets the effective artifact pickup mode after propagation through the dep graph (set by
     /// <see cref="DependencyDefinition.GetAllDependencies"/>). When a transitive dep is reached only via a
     /// <see cref="DependencyArtifactPickup.LastSuccessful"/> ancestor, this is forced to <see cref="DependencyArtifactPickup.LastSuccessful"/>
-    /// so the consumer doesn't generate snapshot dependencies on a subtree whose root build it doesn't trigger.
+    /// so the consumer doesn't generate snapshot dependencies on a subtree whose root build it doesn't trigger. When it
+    /// is reached via a <see cref="DependencyArtifactPickup.LastSuccessfulChain"/> ancestor, it is forced to
+    /// <see cref="DependencyArtifactPickup.FromChain"/>, so that the consumer takes the build that the ancestor was built against.
     /// </summary>
     internal DependencyArtifactPickup? EffectiveArtifactPickup { get; init; }
 

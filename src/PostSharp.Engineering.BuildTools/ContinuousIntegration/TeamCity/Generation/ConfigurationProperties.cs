@@ -53,6 +53,11 @@ internal class ConfigurationProperties
     /// Creates the snapshot dependency of a build configuration of the product on the build of a dependency, which takes
     /// the same build of the dependency as the build of the product in the same chain.
     /// </summary>
+    /// <remarks>
+    /// Only <see cref="DependencyArtifactPickup.LastSuccessful"/> names a branch for the public configuration. The
+    /// other modes resolve the build through the chain, where TeamCity takes the branch of the dependency that has the
+    /// same name as the branch of the consumer's build.
+    /// </remarks>
     public static TeamCitySnapshotDependency CreateDependencySnapshot(
         DependencyConfiguration dependency,
         BuildConfiguration configuration,
@@ -61,7 +66,14 @@ internal class ConfigurationProperties
             dependency.Definition.CiConfiguration.BuildTypes[dependency.Configuration],
             true,
             artifactRules,
-            ReuseBuilds: dependency.ArtifactPickup == DependencyArtifactPickup.LastSuccessful ? ReuseBuilds.LastSuccessful : ReuseBuilds.Default,
+            ReuseBuilds: dependency.ArtifactPickup switch
+            {
+                DependencyArtifactPickup.Snapshot => ReuseBuilds.Default,
+                DependencyArtifactPickup.LastSuccessful => ReuseBuilds.LastSuccessful,
+                DependencyArtifactPickup.LastSuccessfulChain => ReuseBuilds.LastSuccessfulUnsynchronized,
+                DependencyArtifactPickup.FromChain => ReuseBuilds.SameChainArtifactsOnly,
+                _ => throw new ArgumentOutOfRangeException( nameof(dependency), dependency.ArtifactPickup, "Unknown artifact pickup." )
+            },
             Branch: dependency.ArtifactPickup == DependencyArtifactPickup.LastSuccessful && configuration == BuildConfiguration.Public
                 ? dependency.Definition.ReleaseBranch
                 : null );
