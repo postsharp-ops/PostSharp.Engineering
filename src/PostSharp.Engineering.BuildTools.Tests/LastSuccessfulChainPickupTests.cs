@@ -125,37 +125,44 @@ public sealed class LastSuccessfulChainPickupTests
     }
 
     [Fact]
-    public void MetalamaVsx20270_PublicBuild_TakesTheLastSuccessfulBuildsOfTheReleaseBranches()
+    public void MetalamaVsx20270_PublicBuild_TakesMetalamaFromTheReleaseBranchAndBuildsBackstage()
     {
         // Public builds of Metalama exist only on its release branch, and a snapshot dependency cannot name a branch.
         var code = this.GenerateDependencies( BuildConfiguration.Public );
 
-        foreach ( var (buildTypeId, branch) in new[]
-                 {
-                     ("Metalama_Metalama20270_Metalama_PublicBuild", MetalamaDependencies.V2027_0.Metalama.ReleaseBranch),
-                     ("Metalama_Metalama20270_MetalamaCompiler_PublicBuild", MetalamaDependencies.V2027_0.MetalamaCompiler.ReleaseBranch),
-                     ("Backstage_Backstage20270_PublicBuild", BackstageDependencies.V2027_0.Backstage.ReleaseBranch)
-                 } )
+        foreach ( var buildTypeId in new[] { "Metalama_Metalama20270_Metalama_PublicBuild", "Metalama_Metalama20270_MetalamaCompiler_PublicBuild" } )
         {
             var blocks = GetBlocks( code, buildTypeId );
             Assert.Null( blocks.Snapshot );
-            Assert.Contains( $"buildRule = lastSuccessful(branch = \"{branch}\")", blocks.Artifacts, StringComparison.Ordinal );
+            Assert.Contains( "buildRule = lastSuccessful(branch = \"release/2027.0\")", blocks.Artifacts, StringComparison.Ordinal );
         }
 
-        Assert.DoesNotContain( "snapshot(", code, StringComparison.Ordinal );
+        // The last public build of Backstage on its release branch can be older than Metalama.Vsx needs, so the public
+        // build of Metalama.Vsx builds Backstage, as it did before Backstage was taken from the chain of Metalama.
+        var backstage = GetBlocks( code, "Backstage_Backstage20270_PublicBuild" );
+        Assert.NotNull( backstage.Snapshot );
+        Assert.DoesNotContain( "reuseBuilds", backstage.Snapshot, StringComparison.Ordinal );
+        Assert.DoesNotContain( "buildRule", backstage.Artifacts, StringComparison.Ordinal );
     }
 
     [Theory]
-    [InlineData( DependencyArtifactPickup.LastSuccessfulChain, BuildConfiguration.Debug, DependencyArtifactPickup.LastSuccessfulChain )]
-    [InlineData( DependencyArtifactPickup.FromChain, BuildConfiguration.Release, DependencyArtifactPickup.FromChain )]
-    [InlineData( DependencyArtifactPickup.LastSuccessfulChain, BuildConfiguration.Public, DependencyArtifactPickup.LastSuccessful )]
-    [InlineData( DependencyArtifactPickup.FromChain, BuildConfiguration.Public, DependencyArtifactPickup.LastSuccessful )]
-    [InlineData( DependencyArtifactPickup.Snapshot, BuildConfiguration.Public, DependencyArtifactPickup.Snapshot )]
-    public void GetArtifactPickup_FallsBackToLastSuccessfulInThePublicBuild(
+    [InlineData( DependencyArtifactPickup.LastSuccessfulChain, DependencyArtifactPickup.LastSuccessfulChain, BuildConfiguration.Debug, DependencyArtifactPickup.LastSuccessfulChain )]
+    [InlineData( DependencyArtifactPickup.FromChain, DependencyArtifactPickup.FromChain, BuildConfiguration.Release, DependencyArtifactPickup.FromChain )]
+    [InlineData( DependencyArtifactPickup.LastSuccessfulChain, DependencyArtifactPickup.LastSuccessfulChain, BuildConfiguration.Public, DependencyArtifactPickup.LastSuccessful )]
+
+    // A transitive dependency of a LastSuccessfulChain dependency follows its parent to the release branch.
+    [InlineData( DependencyArtifactPickup.FromChain, DependencyArtifactPickup.Snapshot, BuildConfiguration.Public, DependencyArtifactPickup.LastSuccessful )]
+    [InlineData( DependencyArtifactPickup.FromChain, null, BuildConfiguration.Public, DependencyArtifactPickup.LastSuccessful )]
+
+    // A dependency declared FromChain is built, as an undecorated declaration would be.
+    [InlineData( DependencyArtifactPickup.FromChain, DependencyArtifactPickup.FromChain, BuildConfiguration.Public, DependencyArtifactPickup.Snapshot )]
+    [InlineData( DependencyArtifactPickup.Snapshot, DependencyArtifactPickup.Snapshot, BuildConfiguration.Public, DependencyArtifactPickup.Snapshot )]
+    public void GetArtifactPickup_InThePublicBuild(
         DependencyArtifactPickup pickup,
+        DependencyArtifactPickup? declaredPickup,
         BuildConfiguration configuration,
         DependencyArtifactPickup expected )
-        => Assert.Equal( expected, ConfigurationProperties.GetArtifactPickup( pickup, configuration ) );
+        => Assert.Equal( expected, ConfigurationProperties.GetArtifactPickup( pickup, declaredPickup, configuration ) );
 
     private string GenerateDependencies( BuildConfiguration configuration )
     {

@@ -66,9 +66,12 @@ internal static class DependenciesHelper
         // A direct dependency that CI takes from the chain of another dependency is resolved, by default, from the build
         // that the manifest of that other dependency names, as its transitive dependencies are: its own last build is
         // not necessarily the one the other dependency was built against. It is resolved directly only when no manifest
-        // names it, for instance when the other dependency comes from a feed. A source set explicitly is kept.
-        static bool IsResolvedFromChain( ResolvedDependency dependency )
-            => dependency.Parametrized?.ArtifactPickup == DependencyArtifactPickup.FromChain
+        // names it, for instance when the other dependency comes from a feed. A source set explicitly is kept. The public
+        // configuration has no chain on CI, where such a dependency is built like any other (see
+        // ConfigurationProperties.GetArtifactPickup), so it is resolved directly there too.
+        bool IsResolvedFromChain( ResolvedDependency dependency )
+            => configuration != BuildConfiguration.Public
+               && dependency.Parametrized?.ArtifactPickup == DependencyArtifactPickup.FromChain
                && dependency.Source.Origin == DependencyConfigurationOrigin.Default;
 
         TeamCityClient? tc = null;
