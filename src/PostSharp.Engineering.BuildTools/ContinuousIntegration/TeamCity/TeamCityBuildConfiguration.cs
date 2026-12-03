@@ -458,17 +458,39 @@ namespace PostSharp.Engineering.BuildTools.ContinuousIntegration.TeamCity
                         _ => throw new ArgumentOutOfRangeException()
                     };
 
-                    // ReuseBuilds.Any: no snapshot dependency, artifacts use lastSuccessful()
-                    // ReuseBuilds.Successful: snapshot with synchronizeRevisions = false
-                    // Default: normal snapshot dependency
-                    if ( dependency.ReuseBuilds != ReuseBuilds.LastSuccessful )
+                    // See the ReuseBuilds enum for what each value generates.
+                    switch ( dependency.ReuseBuilds )
                     {
-                        writer.WriteLine(
-                            $$"""
-                                      snapshot({{objectName}}) {
-                                               onDependencyFailure = FailureAction.{{failureAction}}
-                                      }
-                              """ );
+                        case ReuseBuilds.Default:
+                            writer.WriteLine(
+                                $$"""
+                                          snapshot({{objectName}}) {
+                                                   onDependencyFailure = FailureAction.{{failureAction}}
+                                          }
+                                  """ );
+
+                            break;
+
+                        case ReuseBuilds.LastSuccessfulUnsynchronized:
+                            // Without synchronizeRevisions = false, TeamCity considers a build suitable only if it was made
+                            // from the revision of the chain, so it would build the head of the dependency's branch again.
+                            writer.WriteLine(
+                                $$"""
+                                          snapshot({{objectName}}) {
+                                                   reuseBuilds = ReuseBuilds.SUCCESSFUL
+                                                   synchronizeRevisions = false
+                                                   onDependencyFailure = FailureAction.{{failureAction}}
+                                          }
+                                  """ );
+
+                            break;
+
+                        case ReuseBuilds.LastSuccessful:
+                        case ReuseBuilds.SameChainArtifactsOnly:
+                            break;
+
+                        default:
+                            throw new ArgumentOutOfRangeException( nameof(dependency.ReuseBuilds), dependency.ReuseBuilds, "Unknown ReuseBuilds." );
                     }
 
                     if ( dependency.ArtifactRules != null )

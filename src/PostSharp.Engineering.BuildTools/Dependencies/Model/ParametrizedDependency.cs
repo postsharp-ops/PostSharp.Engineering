@@ -160,6 +160,22 @@ public static class ParametrizedDependencyExtensions
         => dependency with { ArtifactPickup = DependencyArtifactPickup.LastSuccessful };
 
     /// <summary>
+    /// Returns a copy of <paramref name="dependency"/> with <see cref="ParametrizedDependency.ArtifactPickup"/> set to
+    /// <see cref="DependencyArtifactPickup.LastSuccessfulChain"/>: the last successful build of the dependency, reused
+    /// through a snapshot dependency, with the builds of its transitive dependencies from that build's chain.
+    /// </summary>
+    public static ParametrizedDependency WithLastSuccessfulChain( this ParametrizedDependency dependency )
+        => dependency with { ArtifactPickup = DependencyArtifactPickup.LastSuccessfulChain };
+
+    /// <summary>
+    /// Returns a copy of <paramref name="dependency"/> with <see cref="ParametrizedDependency.ArtifactPickup"/> set to
+    /// <see cref="DependencyArtifactPickup.FromChain"/>: artifact-only TeamCity dependency on the build that another
+    /// dependency brings into the chain, typically a <see cref="DependencyArtifactPickup.LastSuccessfulChain"/> one.
+    /// </summary>
+    public static ParametrizedDependency WithArtifactsFromChain( this ParametrizedDependency dependency )
+        => dependency with { ArtifactPickup = DependencyArtifactPickup.FromChain };
+
+    /// <summary>
     /// Returns a copy of <paramref name="dependency"/> whose builds are looked up on
     /// <see cref="DependencyDefinition.PublishingBranch"/> instead of <see cref="DependencyDefinition.Branch"/>.
     /// See <see cref="ParametrizedDependency.UsesPublishingBranch"/>.

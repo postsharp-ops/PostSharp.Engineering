@@ -200,7 +200,7 @@ namespace PostSharp.Engineering.BuildTools.Dependencies.Model
         {
             HashSet<DependencyConfiguration> dependencies = new();
             var directDependencyKeys = this.Dependencies.Select( d => d.Key ).ToHashSet( StringComparer.OrdinalIgnoreCase );
-            PopulateRecursive( parent: null, this, buildConfiguration, ancestorIsLastSuccessful: false );
+            PopulateRecursive( parent: null, this, buildConfiguration, inheritedPickup: null );
 
             return dependencies;
 
@@ -208,20 +208,13 @@ namespace PostSharp.Engineering.BuildTools.Dependencies.Model
                 ParametrizedDependency? parent,
                 DependencyDefinition dependency,
                 BuildConfiguration configuration,
-                bool ancestorIsLastSuccessful )
+                DependencyArtifactPickup? inheritedPickup )
             {
                 foreach ( var child in dependency.Dependencies )
                 {
                     var childConfiguration = child.ConfigurationMapping[configuration];
 
-                    // Propagate LastSuccessful through transitive deps: if any ancestor on the path from the consumer to
-                    // this child is LastSuccessful, we don't trigger that ancestor's build, so chaining the build of its
-                    // transitive deps is pointless. Treat the whole subtree under a LastSuccessful node as LastSuccessful.
-                    var childIsLastSuccessful = ancestorIsLastSuccessful || child.ArtifactPickup == DependencyArtifactPickup.LastSuccessful;
-
-                    var effectivePickup = childIsLastSuccessful
-                        ? DependencyArtifactPickup.LastSuccessful
-                        : child.ArtifactPickup;
+                    var effectivePickup = GetEffectivePickup( inheritedPickup, child.ArtifactPickup );
 
                     // A transitive dependency reached through an aliased dependency inherits that alias, so that the
                     // artifacts of the two versions of the same product are unpacked into two different directories.
@@ -246,10 +239,43 @@ namespace PostSharp.Engineering.BuildTools.Dependencies.Model
                         continue;
                     }
 
-                    PopulateRecursive( effectiveChild, child, childConfiguration, childIsLastSuccessful );
+                    PopulateRecursive( effectiveChild, child, childConfiguration, GetPickupInheritedByChildren( effectivePickup ) );
                 }
             }
         }
+
+        /// <summary>
+        /// Gets the pickup of a dependency given the pickup that its ancestors impose on it and the pickup it is declared with.
+        /// </summary>
+        /// <remarks>
+        /// When an ancestor on the path from the consumer is <see cref="DependencyArtifactPickup.LastSuccessful"/>, the
+        /// consumer does not trigger the build of that ancestor, so chaining the builds of its transitive dependencies is
+        /// pointless: the whole subtree is <see cref="DependencyArtifactPickup.LastSuccessful"/>. A
+        /// <see cref="DependencyArtifactPickup.LastSuccessful"/> declaration below a chain also stays so, because that
+        /// build is not part of the chain and the default build rule would then take its last finished build, which
+        /// may have failed. Otherwise, below a <see cref="DependencyArtifactPickup.LastSuccessfulChain"/> or a
+        /// <see cref="DependencyArtifactPickup.FromChain"/> ancestor, the build comes from the chain of that ancestor:
+        /// a snapshot dependency of its own would bring a second build of the same configuration into the chain.
+        /// </remarks>
+        internal static DependencyArtifactPickup GetEffectivePickup( DependencyArtifactPickup? inheritedPickup, DependencyArtifactPickup declaredPickup )
+            => inheritedPickup switch
+            {
+                null => declaredPickup,
+                DependencyArtifactPickup.LastSuccessful => DependencyArtifactPickup.LastSuccessful,
+                _ => declaredPickup == DependencyArtifactPickup.LastSuccessful ? DependencyArtifactPickup.LastSuccessful : DependencyArtifactPickup.FromChain
+            };
+
+        /// <summary>
+        /// Gets the pickup that a dependency with the effective pickup <paramref name="pickup"/> imposes on its own dependencies,
+        /// or <c>null</c> when they keep the pickup they are declared with.
+        /// </summary>
+        private static DependencyArtifactPickup? GetPickupInheritedByChildren( DependencyArtifactPickup pickup )
+            => pickup switch
+            {
+                DependencyArtifactPickup.Snapshot => null,
+                DependencyArtifactPickup.LastSuccessful => DependencyArtifactPickup.LastSuccessful,
+                _ => DependencyArtifactPickup.FromChain
+            };
 
         public DependencyDefinition[] SourceDependencies { get; init; } = [];
 

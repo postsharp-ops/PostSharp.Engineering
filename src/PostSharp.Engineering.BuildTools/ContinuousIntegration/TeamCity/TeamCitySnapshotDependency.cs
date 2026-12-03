@@ -28,6 +28,26 @@ internal enum FailureAction
 
 internal enum ReuseBuilds
 {
+    /// <summary>
+    /// A snapshot dependency with the default settings of TeamCity, and an artifact dependency on the build of the same chain.
+    /// </summary>
     Default,
-    LastSuccessful
+
+    /// <summary>
+    /// No snapshot dependency, and an artifact dependency on the last successful build (<c>buildRule = lastSuccessful()</c>).
+    /// </summary>
+    LastSuccessful,
+
+    /// <summary>
+    /// A snapshot dependency with <c>reuseBuilds = ReuseBuilds.SUCCESSFUL</c> and <c>synchronizeRevisions = false</c>, so that
+    /// TeamCity reuses the last successful build instead of building the revision of the chain, and an artifact
+    /// dependency on the build of the same chain.
+    /// </summary>
+    LastSuccessfulUnsynchronized,
+
+    /// <summary>
+    /// No snapshot dependency, and an artifact dependency with the default build rule (<c>sameChainOrLastFinished</c>),
+    /// which takes the build that another snapshot dependency brings into the chain.
+    /// </summary>
+    SameChainArtifactsOnly
 }

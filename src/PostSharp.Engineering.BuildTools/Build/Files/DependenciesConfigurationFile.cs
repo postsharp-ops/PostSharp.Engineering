@@ -156,6 +156,17 @@ namespace PostSharp.Engineering.BuildTools.Build.Files
                         origin = DependencyConfigurationOrigin.Unknown;
                     }
 
+                    // A direct dependency that is taken from the chain of another dependency is stored as transitive once it
+                    // has been resolved from the manifest of that dependency. Its source in the source code stays the
+                    // authoritative one: it is resolved from the manifest again on the next fetch, and directly if no
+                    // manifest names it any more.
+                    if ( origin == DependencyConfigurationOrigin.Transitive
+                         && product.TryGetDependency( name, out var declaredDependency )
+                         && declaredDependency.ArtifactPickup == DependencyArtifactPickup.FromChain )
+                    {
+                        continue;
+                    }
+
                     bool TryGetBuildId( out string? versionFile1, out ICiBuildSpec? ciBuildSpec )
                     {
                         var branch = item.Element( "Branch" )?.Value;
