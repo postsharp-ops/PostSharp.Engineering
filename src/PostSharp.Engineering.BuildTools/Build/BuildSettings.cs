@@ -150,8 +150,9 @@ namespace PostSharp.Engineering.BuildTools.Build
         /// </para>
         /// <para>
         /// The switch is given to <c>dotnet</c> and to <c>MSBuild.exe</c>, except for <c>dotnet run</c> and for a
-        /// <c>dotnet test</c> that runs an assembly, which do not run MSBuild. MSBuild 18.0 (.NET SDK 10.0.1xx) and later
-        /// versions accept the switch.
+        /// <c>dotnet test</c> that runs an assembly, which do not run MSBuild. It is not given to <c>dotnet test</c> in the mode
+        /// of Microsoft.Testing.Platform either, because the .NET SDK forwards it to MSBuild only from .NET 12 Preview 1.
+        /// MSBuild 18.0 (.NET SDK 10.0.1xx) and later versions accept the switch.
         /// </para>
         /// </remarks>
         [Description(

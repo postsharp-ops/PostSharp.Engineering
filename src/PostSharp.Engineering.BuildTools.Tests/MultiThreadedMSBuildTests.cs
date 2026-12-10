@@ -3,6 +3,7 @@
 using PostSharp.Engineering.BuildTools.Build;
 using PostSharp.Engineering.BuildTools.Build.Model;
 using PostSharp.Engineering.BuildTools.Build.Solutions;
+using PostSharp.Engineering.BuildTools.Dependencies.Definitions;
 using PostSharp.Engineering.BuildTools.Utilities;
 using System;
 using System.IO;
@@ -23,9 +24,14 @@ public sealed class MultiThreadedMSBuildTests : IDisposable
         Directory.CreateDirectory( Path.Combine( this._directory, "artifacts", "logs" ) );
     }
 
-    private string CreateCommandLine( bool multiThreaded, string projectOrSolution, string command )
+    private string CreateCommandLine(
+        bool multiThreaded,
+        string projectOrSolution,
+        string command,
+        TestRunner testRunner = TestRunner.VSTest )
     {
-        var context = TestBuildContext.Create( this._directory );
+        var product = new Product( MetalamaDependencies.V2026_1.Metalama ) { TestRunner = testRunner };
+        var context = TestBuildContext.Create( this._directory, product );
         var settings = new BuildSettings { BuildConfiguration = BuildConfiguration.Debug, MultiThreaded = multiThreaded };
         settings.Initialize( context );
 
@@ -53,15 +59,44 @@ public sealed class MultiThreadedMSBuildTests : IDisposable
     public void TheSwitchIsNotGivenToTheTestOfAnAssembly() => Assert.False( HasSwitch( this.CreateCommandLine( true, "Tests.dll", "test" ) ) );
 
     /// <summary>
-    /// A recursive build passes the settings to the build of each dependency as a command line.
+    /// In the mode of Microsoft.Testing.Platform, the .NET SDK 10 and 11 pass the switch to the test applications, which refuse it.
+    /// </summary>
+    [Theory]
+    [InlineData( "Product.sln" )]
+    [InlineData( "Tests.csproj" )]
+    public void TheSwitchIsNotGivenToATestOfMicrosoftTestingPlatform( string projectOrSolution )
+        => Assert.False( HasSwitch( this.CreateCommandLine( true, projectOrSolution, "test", TestRunner.MicrosoftTestingPlatform ) ) );
+
+    /// <summary>
+    /// A product that runs its tests with Microsoft.Testing.Platform still builds with the switch.
     /// </summary>
     [Fact]
-    public void TheSettingIsPassedToTheBuildOfADependency()
-    {
-        var settings = new BuildSettings { MultiThreaded = true };
+    public void TheSwitchIsGivenToABuildOfAProductOfMicrosoftTestingPlatform()
+        => Assert.True( HasSwitch( this.CreateCommandLine( true, "Product.sln", "build", TestRunner.MicrosoftTestingPlatform ) ) );
 
-        Assert.Contains( "--mt", settings.ToString(), StringComparison.Ordinal );
+    /// <summary>
+    /// A recursive build runs <c>Build.ps1</c> of each local dependency with the arguments that this method returns.
+    /// </summary>
+    [Theory]
+    [InlineData( true )]
+    [InlineData( false )]
+    public void TheBuildOfADependencyHasTheSwitchWhenTheSettingIsEnabled( bool multiThreaded )
+    {
+        var settings = new BuildSettings { BuildConfiguration = BuildConfiguration.Debug, MultiThreaded = multiThreaded };
+        settings.Initialize( TestBuildContext.Create( this._directory ) );
+
+        var arguments = BuildCommand.GetDependencyBuildArguments( settings, DateTime.Now );
+
+        Assert.StartsWith( "build --recursive ", arguments, StringComparison.Ordinal );
+        Assert.Equal( multiThreaded, (" " + arguments + " ").Contains( " --mt ", StringComparison.Ordinal ) );
     }
+
+    /// <summary>
+    /// The settings are written back to a command line, for example in the logs of a build.
+    /// </summary>
+    [Fact]
+    public void TheCommandLineOfTheSettingsHasTheOption()
+        => Assert.Contains( "--mt", new BuildSettings { MultiThreaded = true }.ToString(), StringComparison.Ordinal );
 
     /// <summary>
     /// Each case uses a variable of its own, because the environment of the process is shared by the tests that run in

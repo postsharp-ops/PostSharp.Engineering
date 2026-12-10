@@ -24,6 +24,22 @@ namespace PostSharp.Engineering.BuildTools.Build
     [UsedImplicitly]
     internal class BuildCommand : BaseCommand<BuildSettings>
     {
+        /// <summary>
+        /// Gets the arguments of <c>Build.ps1</c> that build a local dependency during a recursive build.
+        /// </summary>
+        /// <remarks>
+        /// The dependency inherits the environment of this process, so <c>ENG_MSBUILD_MT</c> reaches it without an argument.
+        /// The <c>--mt</c> argument is still required when the command line, and not the environment variable, enabled the
+        /// multithreaded mode.
+        /// </remarks>
+        internal static string GetDependencyBuildArguments( BuildSettings settings, DateTime dateTag )
+        {
+            var arguments =
+                $"build --recursive --if-older={dateTag.ToBinary()} -c {settings.BuildConfiguration.ToString().ToLowerInvariant()} --nologo";
+
+            return settings.MultiThreaded ? arguments + " --mt" : arguments;
+        }
+
         protected override bool ExecuteCore( BuildContext context, BuildSettings settings )
         {
             if ( context.Product.TestOnBuild )
@@ -148,7 +164,7 @@ namespace PostSharp.Engineering.BuildTools.Build
                         if ( !ToolInvocationHelper.InvokePowershell(
                                 context.Console,
                                 buildFile,
-                                $"build --recursive --if-older={dateTag.ToBinary()} -c {settings.BuildConfiguration.ToString().ToLowerInvariant()} --nologo",
+                                GetDependencyBuildArguments( settings, dateTag ),
                                 dependencyDirectory ) )
                         {
                             context.Console.WriteError( $"Cannot build the dependency {dependency.Key}." );
