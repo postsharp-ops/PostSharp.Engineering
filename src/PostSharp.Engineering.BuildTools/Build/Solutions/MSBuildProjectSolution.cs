@@ -94,6 +94,12 @@ public class MSBuildProjectSolution : TestableSolution
 
         argsBuilder.Append( CultureInfo.InvariantCulture, $" -v:{settings.Verbosity.ToAlias()} -NoLogo" );
         argsBuilder.Append( settings.NoConcurrency ? " -m:1" : " -m" );
+
+        if ( settings.MultiThreaded )
+        {
+            argsBuilder.Append( " -mt" );
+        }
+
         argsBuilder.Append( CultureInfo.InvariantCulture, $" -bl:\"{binaryLogFilePath}\"" );
 
         // A `minimal` file log still carries all warnings and errors, which is all the assertions need, and it keeps

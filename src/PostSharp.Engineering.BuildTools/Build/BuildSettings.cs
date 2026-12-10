@@ -59,6 +59,11 @@ namespace PostSharp.Engineering.BuildTools.Build
                 stringBuilder.Append( "--no-concurrency " );
             }
 
+            if ( this.MultiThreaded )
+            {
+                stringBuilder.Append( "--mt " );
+            }
+
             if ( this.SolutionId != null )
             {
                 stringBuilder.Append( $"--solution {this.SolutionId} " );
@@ -134,6 +139,27 @@ namespace PostSharp.Engineering.BuildTools.Build
         [CommandOption( "--no-concurrency" )]
         public bool NoConcurrency { get; set; }
 
+        /// <summary>
+        /// Gets or sets a value indicating whether MSBuild runs in its multithreaded mode, which the <c>-mt</c> switch enables.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// The default value comes from the <c>ENG_MSBUILD_MT</c> environment variable, which enables the mode when its value is
+        /// <c>true</c> or <c>1</c>. On TeamCity, the <c>env.ENG_MSBUILD_MT</c> parameter sets this variable. The command line
+        /// can enable the mode, but cannot disable it when the variable enables it.
+        /// </para>
+        /// <para>
+        /// The switch is given to <c>dotnet</c> and to <c>MSBuild.exe</c>, except for <c>dotnet run</c> and for a
+        /// <c>dotnet test</c> that runs an assembly, which do not run MSBuild. MSBuild 18.0 (.NET SDK 10.0.1xx) and later
+        /// versions accept the switch.
+        /// </para>
+        /// </remarks>
+        [Description(
+            "Runs MSBuild in its multithreaded mode (the -mt switch). The default is the value of the ENG_MSBUILD_MT environment variable, "
+            + "which can be set from a TeamCity parameter named env.ENG_MSBUILD_MT." )]
+        [CommandOption( "--mt" )]
+        public bool MultiThreaded { get; set; } = IsEnabledByEnvironmentVariable( EnvironmentVariableNames.MSBuildMultiThreaded );
+
         [Description( "Passed the --disable-build-servers option to dotnet build." )]
         [CommandOption( "--disable-build-servers" )]
         public bool DisableBuildServers { get; set; }
@@ -205,6 +231,13 @@ namespace PostSharp.Engineering.BuildTools.Build
         [Description( "Overrides the user name." )]
         [CommandOption( "--user" )]
         public string UserName { get; set; } = Environment.GetEnvironmentVariable( EnvironmentVariableNames.EngUserName ) ?? Environment.UserName;
+
+        /// <summary>
+        /// Determines whether an environment variable enables a boolean setting. The values <c>true</c> and <c>1</c> enable it,
+        /// regardless of case. Any other value, and a variable that is not defined, leave it disabled.
+        /// </summary>
+        internal static bool IsEnabledByEnvironmentVariable( string name )
+            => Environment.GetEnvironmentVariable( name )?.Trim().ToLowerInvariant() is "true" or "1";
 
         public BuildSettings WithIncludeTests( bool value )
         {

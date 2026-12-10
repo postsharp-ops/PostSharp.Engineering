@@ -88,7 +88,7 @@ namespace PostSharp.Engineering.BuildTools.Utilities
             }
         }
 
-        private static string CreateCommandLine(
+        internal static string CreateCommandLine(
             BuildContext context,
             BuildSettings settings,
             string projectOrSolution,
@@ -148,6 +148,12 @@ namespace PostSharp.Engineering.BuildTools.Utilities
             if ( settings.NoConcurrency && !isTestDllCommand )
             {
                 argsBuilder.Append( " -m:1" );
+            }
+
+            // Neither `dotnet run` nor a `dotnet test` of an assembly runs MSBuild, so neither accepts the switch.
+            if ( settings.MultiThreaded && !isRunCommand && !isTestDllCommand )
+            {
+                argsBuilder.Append( " -mt" );
             }
 
             foreach ( var property in settings.Properties )

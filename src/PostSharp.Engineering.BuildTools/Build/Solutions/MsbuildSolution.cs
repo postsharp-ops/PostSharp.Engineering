@@ -132,6 +132,11 @@ namespace PostSharp.Engineering.BuildTools.Build.Solutions
 
             argsBuilder.Append( settings.NoConcurrency ? " -m:1" : " -m" );
 
+            if ( settings.MultiThreaded )
+            {
+                argsBuilder.Append( " -mt" );
+            }
+
             argsBuilder.Append( CultureInfo.InvariantCulture, $" -bl:\"{binaryLogFilePath}\"" );
 
             foreach ( var property in settings.Properties )
