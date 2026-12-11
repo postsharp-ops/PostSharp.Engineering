@@ -10,6 +10,9 @@ internal static class EnvironmentVariableNames
     public const string EngUserName = "ENG_USERNAME";
     public const string RepoDirectory = "ENG_REPO_DIRECTORY";
 
+    // The default value of the --mt option of the build commands. On TeamCity, the env.ENG_MSBUILD_MT parameter sets it.
+    public const string MSBuildMultiThreaded = "ENG_MSBUILD_MT";
+
     // Our infrastructure (secrets)
     [Secret]
     public const string SignServerSecret = "SIGNSERVER_SECRET";
@@ -104,6 +107,7 @@ internal static class EnvironmentVariableNames
         IsPostSharpOwned,
         IsTeamCityAgent,
         EngUserName,
+        MSBuildMultiThreaded,
         SignServerSecret,
         AzEndpoints,
         AzureDevOpsUser,

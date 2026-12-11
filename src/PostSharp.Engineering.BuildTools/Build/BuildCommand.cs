@@ -148,7 +148,7 @@ namespace PostSharp.Engineering.BuildTools.Build
                         if ( !ToolInvocationHelper.InvokePowershell(
                                 context.Console,
                                 buildFile,
-                                $"build --recursive --if-older={dateTag.ToBinary()} -c {settings.BuildConfiguration.ToString().ToLowerInvariant()} --nologo",
+                                settings.GetDependencyBuildArguments( dateTag ),
                                 dependencyDirectory ) )
                         {
                             context.Console.WriteError( $"Cannot build the dependency {dependency.Key}." );

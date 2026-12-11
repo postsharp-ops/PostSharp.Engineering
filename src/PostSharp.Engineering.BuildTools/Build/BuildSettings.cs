@@ -3,6 +3,7 @@
 using JetBrains.Annotations;
 using PostSharp.Engineering.BuildTools.Build.Model;
 using Spectre.Console.Cli;
+using System;
 using System.Collections.Immutable;
 using System.ComponentModel;
 using System.Text;
@@ -59,6 +60,8 @@ namespace PostSharp.Engineering.BuildTools.Build
                 stringBuilder.Append( "--no-concurrency " );
             }
 
+            this.AppendInheritedSettings( stringBuilder );
+
             if ( this.SolutionId != null )
             {
                 stringBuilder.Append( $"--solution {this.SolutionId} " );
@@ -76,7 +79,7 @@ namespace PostSharp.Engineering.BuildTools.Build
 
             if ( this.DateTag != null )
             {
-                stringBuilder.Append( $"--if-older {this.DateTag} " );
+                AppendDateTag( stringBuilder, this.DateTag.Value );
             }
 
             if ( this.NoSign )
@@ -103,6 +106,51 @@ namespace PostSharp.Engineering.BuildTools.Build
             {
                 stringBuilder.Append( $"--user {this.UserName}" );
             }
+        }
+
+        /// <summary>
+        /// Appends the <c>--if-older</c> option.
+        /// </summary>
+        /// <remarks>
+        /// The value is joined to the option with <c>=</c>. The binary form of a local <see cref="DateTime"/> is negative, and
+        /// a separate argument that starts with <c>-</c> would be read as an option.
+        /// </remarks>
+        private static void AppendDateTag( StringBuilder stringBuilder, long dateTag )
+            => stringBuilder.Append( $"--if-older={dateTag} " );
+
+        /// <summary>
+        /// Appends the options that a recursive build passes on to the build of each local dependency.
+        /// <see cref="AppendSettings"/> and <see cref="GetDependencyBuildArguments"/> both call this method, so an option
+        /// added here reaches both command lines.
+        /// </summary>
+        private void AppendInheritedSettings( StringBuilder stringBuilder )
+        {
+            if ( this.MultiThreaded )
+            {
+                stringBuilder.Append( "--mt " );
+            }
+        }
+
+        /// <summary>
+        /// Gets the arguments of <c>Build.ps1</c> that build a local dependency during a recursive build.
+        /// </summary>
+        /// <param name="dateTag">The time at which the recursive build started. A dependency that has a newer build is not built again.</param>
+        /// <remarks>
+        /// The dependency inherits the environment of this process, so <c>ENG_MSBUILD_MT</c> reaches it without an argument.
+        /// The <c>--mt</c> argument is still required when the command line, and not the environment variable, enabled the
+        /// multithreaded mode.
+        /// </remarks>
+        internal string GetDependencyBuildArguments( DateTime dateTag )
+        {
+            var stringBuilder = new StringBuilder( "build " );
+
+            stringBuilder.Append( "--recursive " );
+            AppendDateTag( stringBuilder, dateTag.ToBinary() );
+            stringBuilder.Append( "--nologo " );
+            this.AppendConfiguration( stringBuilder );
+            this.AppendInheritedSettings( stringBuilder );
+
+            return stringBuilder.ToString().Trim();
         }
 
         [Description( "Creates a numbered build (typically for an internal CI build). This option is ignored when the build configuration is 'Public'." )]
@@ -133,6 +181,28 @@ namespace PostSharp.Engineering.BuildTools.Build
         [Description( "Disables concurrent processing" )]
         [CommandOption( "--no-concurrency" )]
         public bool NoConcurrency { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether MSBuild runs in its multithreaded mode, which the <c>-mt</c> switch enables.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// The default value comes from the <c>ENG_MSBUILD_MT</c> environment variable, which enables the mode when its value is
+        /// <c>true</c> or <c>1</c>. On TeamCity, the <c>env.ENG_MSBUILD_MT</c> parameter sets this variable. The command line
+        /// can enable the mode, but cannot disable it when the variable enables it.
+        /// </para>
+        /// <para>
+        /// The switch is given to <c>dotnet</c> and to <c>MSBuild.exe</c>, except for <c>dotnet run</c> and for a
+        /// <c>dotnet test</c> that runs an assembly, which do not run MSBuild. It is not given to <c>dotnet test</c> in the mode
+        /// of Microsoft.Testing.Platform either, because the .NET SDK forwards it to MSBuild only from .NET 12 Preview 1.
+        /// MSBuild 18.0 (.NET SDK 10.0.1xx) and later versions accept the switch.
+        /// </para>
+        /// </remarks>
+        [Description(
+            "Runs MSBuild in its multithreaded mode (the -mt switch). The default is the value of the ENG_MSBUILD_MT environment variable, "
+            + "which can be set from a TeamCity parameter named env.ENG_MSBUILD_MT." )]
+        [CommandOption( "--mt" )]
+        public bool MultiThreaded { get; set; } = IsEnabledByEnvironmentVariable( EnvironmentVariableNames.MSBuildMultiThreaded );
 
         [Description( "Passed the --disable-build-servers option to dotnet build." )]
         [CommandOption( "--disable-build-servers" )]
@@ -205,6 +275,13 @@ namespace PostSharp.Engineering.BuildTools.Build
         [Description( "Overrides the user name." )]
         [CommandOption( "--user" )]
         public string UserName { get; set; } = Environment.GetEnvironmentVariable( EnvironmentVariableNames.EngUserName ) ?? Environment.UserName;
+
+        /// <summary>
+        /// Determines whether an environment variable enables a boolean setting. The values <c>true</c> and <c>1</c> enable it,
+        /// regardless of case. Any other value, and a variable that is not defined, leave it disabled.
+        /// </summary>
+        internal static bool IsEnabledByEnvironmentVariable( string name )
+            => Environment.GetEnvironmentVariable( name )?.Trim().ToLowerInvariant() is "true" or "1";
 
         public BuildSettings WithIncludeTests( bool value )
         {

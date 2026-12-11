@@ -88,7 +88,7 @@ namespace PostSharp.Engineering.BuildTools.Utilities
             }
         }
 
-        private static string CreateCommandLine(
+        internal static string CreateCommandLine(
             BuildContext context,
             BuildSettings settings,
             string projectOrSolution,
@@ -101,6 +101,9 @@ namespace PostSharp.Engineering.BuildTools.Utilities
 
             var isRunCommand = command == "run";
             var isTestDllCommand = command == "test" && Path.GetExtension( projectOrSolution ) == ".dll";
+
+            var isTestingPlatformCommand = command == "test" && !isTestDllCommand
+                                                             && context.Product.TestRunner == TestRunner.MicrosoftTestingPlatform;
 
             var projectPrefix = string.Empty;
             var nologo = " --nologo";
@@ -119,7 +122,7 @@ namespace PostSharp.Engineering.BuildTools.Utilities
 
             // In the mode of Microsoft.Testing.Platform, dotnet test takes no positional argument: the solution or the project is
             // given by an option, and an argument it does not know is passed to the test applications, which refuse it.
-            if ( command == "test" && !isTestDllCommand && context.Product.TestRunner == TestRunner.MicrosoftTestingPlatform )
+            if ( isTestingPlatformCommand )
             {
                 var extension = Path.GetExtension( projectOrSolution );
 
@@ -148,6 +151,14 @@ namespace PostSharp.Engineering.BuildTools.Utilities
             if ( settings.NoConcurrency && !isTestDllCommand )
             {
                 argsBuilder.Append( " -m:1" );
+            }
+
+            // Neither `dotnet run` nor a `dotnet test` of an assembly runs MSBuild, so neither accepts the switch. In the mode of
+            // Microsoft.Testing.Platform, the .NET SDK forwards the switch to MSBuild only from .NET 12 Preview 1. Earlier SDKs
+            // pass it to the test applications, which exit with code 5 (invalid command line), so the switch is not given there.
+            if ( settings.MultiThreaded && !isRunCommand && !isTestDllCommand && !isTestingPlatformCommand )
+            {
+                argsBuilder.Append( " -mt" );
             }
 
             foreach ( var property in settings.Properties )
