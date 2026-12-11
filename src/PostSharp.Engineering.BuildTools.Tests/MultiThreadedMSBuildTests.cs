@@ -85,7 +85,7 @@ public sealed class MultiThreadedMSBuildTests : IDisposable
         var settings = new BuildSettings { BuildConfiguration = BuildConfiguration.Debug, MultiThreaded = multiThreaded };
         settings.Initialize( TestBuildContext.Create( this._directory ) );
 
-        var arguments = BuildCommand.GetDependencyBuildArguments( settings, DateTime.Now );
+        var arguments = settings.GetDependencyBuildArguments( DateTime.Now );
 
         Assert.StartsWith( "build --recursive ", arguments, StringComparison.Ordinal );
         Assert.Equal( multiThreaded, (" " + arguments + " ").Contains( " --mt ", StringComparison.Ordinal ) );

@@ -3,6 +3,7 @@
 using JetBrains.Annotations;
 using PostSharp.Engineering.BuildTools.Build.Model;
 using Spectre.Console.Cli;
+using System;
 using System.Collections.Immutable;
 using System.ComponentModel;
 using System.Text;
@@ -239,6 +240,23 @@ namespace PostSharp.Engineering.BuildTools.Build
         /// </summary>
         internal static bool IsEnabledByEnvironmentVariable( string name )
             => Environment.GetEnvironmentVariable( name )?.Trim().ToLowerInvariant() is "true" or "1";
+
+        /// <summary>
+        /// Gets the arguments of <c>Build.ps1</c> that build a local dependency during a recursive build.
+        /// </summary>
+        /// <param name="dateTag">The time at which the recursive build started. A dependency that has a newer build is not built again.</param>
+        /// <remarks>
+        /// The dependency inherits the environment of this process, so <c>ENG_MSBUILD_MT</c> reaches it without an argument.
+        /// The <c>--mt</c> argument is still required when the command line, and not the environment variable, enabled the
+        /// multithreaded mode.
+        /// </remarks>
+        internal string GetDependencyBuildArguments( DateTime dateTag )
+        {
+            var arguments =
+                $"build --recursive --if-older={dateTag.ToBinary()} -c {this.BuildConfiguration.ToString().ToLowerInvariant()} --nologo";
+
+            return this.MultiThreaded ? arguments + " --mt" : arguments;
+        }
 
         public BuildSettings WithIncludeTests( bool value )
         {
