@@ -126,7 +126,6 @@ public static partial class MetalamaDependencies
                     "Metalama.DesignTime.Hosting",
                     "Metalama.Introspection.Navigation",
                     "Metalama.LinqPad",
-                    "Metalama.Mcp",
                     "Metalama.Migration",
                     "Metalama.Testing.*",
                     "Metalama.Tool",
@@ -192,6 +191,17 @@ public static partial class MetalamaDependencies
                 VcsProvider.GitHub,
                 MetalamaGitHubOrganization.Metalama ) { Dependencies = [DevelopmentDependencies.PostSharpEngineering, Metalama] };
 
+        // The MCP server, a .NET tool. It was built in the Metalama repository until 2027.0, and is released with the
+        // other products of the family, at the same version.
+        public static DependencyDefinition MetalamaMcp { get; } =
+            new MetalamaDependencyDefinition(
+                "Metalama.Mcp",
+                VcsProvider.GitHub,
+                MetalamaGitHubOrganization.Metalama )
+            {
+                PackagePatterns = ["Metalama.Mcp"], Dependencies = [DevelopmentDependencies.PostSharpEngineering, Metalama]
+            };
+
         public static DependencyDefinition MetalamaDocumentation { get; } =
             new MetalamaDependencyDefinition(
                 "Metalama.Documentation",
@@ -250,6 +260,7 @@ public static partial class MetalamaDependencies
                         new ConfigurationSpecific<BuildConfiguration>( BuildConfiguration.Release, BuildConfiguration.Release, BuildConfiguration.Public ) ),
                     Metalama,
                     MetalamaCommunity,
+                    MetalamaMcp,
                     MetalamaPremium,
                     MetalamaSamples,
                     MetalamaDocumentation
@@ -260,6 +271,7 @@ public static partial class MetalamaDependencies
                     MetalamaCompiler,
                     Metalama,
                     MetalamaCommunity,
+                    MetalamaMcp,
                     MetalamaPremium,
                     MetalamaSamples,
                     MetalamaDocumentation,
