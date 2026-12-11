@@ -31,6 +31,14 @@ public class MetalamaMcpFamilyTests
     }
 
     [Fact]
+    public void MetalamaDocumentation_DependsOnMetalamaMcp()
+    {
+        Assert.Contains(
+            MetalamaDependencies.V2027_0.MetalamaDocumentation.Dependencies,
+            d => ReferenceEquals( d.Definition, MetalamaDependencies.V2027_0.MetalamaMcp ) );
+    }
+
+    [Fact]
     public void MetalamaMcp_IsPartOfTheConsolidatedProduct()
     {
         Assert.Contains( MetalamaDependencies.V2027_0.Consolidated.Dependencies, d => ReferenceEquals( d.Definition, MetalamaDependencies.V2027_0.MetalamaMcp ) );

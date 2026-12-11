@@ -208,7 +208,7 @@ public static partial class MetalamaDependencies
                 VcsProvider.GitHub,
                 MetalamaGitHubOrganization.Metalama )
             {
-                Dependencies = [DevelopmentDependencies.PostSharpEngineering, MetalamaSamples], SourceDependencies = [MetalamaSamples, MetalamaCommunity]
+                Dependencies = [DevelopmentDependencies.PostSharpEngineering, MetalamaSamples, MetalamaMcp], SourceDependencies = [MetalamaSamples, MetalamaCommunity]
             };
 
         public static DependencyDefinition NopCommerce { get; } =
