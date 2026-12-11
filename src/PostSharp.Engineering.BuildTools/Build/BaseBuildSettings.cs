@@ -40,14 +40,22 @@ public class BaseBuildSettings : CommonCommandSettings
     {
         base.AppendSettings( stringBuilder );
 
-        if ( this._resolvedConfiguration != null )
-        {
-            stringBuilder.Append( $"-c {this._resolvedConfiguration} " );
-        }
+        this.AppendConfiguration( stringBuilder );
 
         if ( !string.IsNullOrEmpty( this.SdkVersion ) )
         {
             stringBuilder.Append( $"--sdk-version {this.SdkVersion} " );
+        }
+    }
+
+    /// <summary>
+    /// Appends the <c>-c</c> option with the resolved <see cref="BuildConfiguration"/>, if it has been resolved.
+    /// </summary>
+    protected void AppendConfiguration( StringBuilder stringBuilder )
+    {
+        if ( this._resolvedConfiguration != null )
+        {
+            stringBuilder.Append( $"-c {this._resolvedConfiguration} " );
         }
     }
 

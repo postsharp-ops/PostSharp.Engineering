@@ -5,6 +5,7 @@ using PostSharp.Engineering.BuildTools.Build.Model;
 using PostSharp.Engineering.BuildTools.Build.Solutions;
 using PostSharp.Engineering.BuildTools.Dependencies.Definitions;
 using PostSharp.Engineering.BuildTools.Utilities;
+using Spectre.Console.Cli;
 using System;
 using System.IO;
 using Xunit;
@@ -38,7 +39,7 @@ public sealed class MultiThreadedMSBuildTests : IDisposable
         return DotNetHelper.CreateCommandLine( context, settings, projectOrSolution, command, "", false, null );
     }
 
-    private static bool HasSwitch( string commandLine ) => (" " + commandLine + " ").Contains( " -mt ", StringComparison.Ordinal );
+    private static bool HasSwitch( string commandLine ) => HasOption( commandLine, "-mt" );
 
     [Theory]
     [InlineData( "build" )]
@@ -75,20 +76,64 @@ public sealed class MultiThreadedMSBuildTests : IDisposable
         => Assert.True( HasSwitch( this.CreateCommandLine( true, "Product.sln", "build", TestRunner.MicrosoftTestingPlatform ) ) );
 
     /// <summary>
-    /// A recursive build runs <c>Build.ps1</c> of each local dependency with the arguments that this method returns.
+    /// A recursive build runs <c>Build.ps1</c> of each local dependency with the arguments that
+    /// <see cref="BuildSettings.GetDependencyBuildArguments"/> returns. The test parses them back with the parser of the
+    /// command line, which also checks that the negative date tag is read as the value of its option.
     /// </summary>
     [Theory]
     [InlineData( true )]
     [InlineData( false )]
-    public void TheBuildOfADependencyHasTheSwitchWhenTheSettingIsEnabled( bool multiThreaded )
+    public void TheBuildOfADependencyGetsTheInheritedSettings( bool multiThreaded )
     {
-        var settings = new BuildSettings { BuildConfiguration = BuildConfiguration.Debug, MultiThreaded = multiThreaded };
+        var settings = new BuildSettings { BuildConfiguration = BuildConfiguration.Release, MultiThreaded = multiThreaded };
         settings.Initialize( TestBuildContext.Create( this._directory ) );
 
-        var arguments = settings.GetDependencyBuildArguments( DateTime.Now );
+        var dateTag = DateTime.Now;
+        var arguments = settings.GetDependencyBuildArguments( dateTag );
 
-        Assert.StartsWith( "build --recursive ", arguments, StringComparison.Ordinal );
-        Assert.Equal( multiThreaded, (" " + arguments + " ").Contains( " --mt ", StringComparison.Ordinal ) );
+        Assert.Equal( multiThreaded, HasOption( arguments, "--mt" ) );
+
+        var parsed = ParseBuildSettings( arguments );
+
+        Assert.True( parsed.Recursive );
+        Assert.True( parsed.NoLogo );
+        Assert.Equal( dateTag.ToBinary(), parsed.DateTag );
+
+        parsed.Initialize( TestBuildContext.Create( this._directory ) );
+        Assert.Equal( BuildConfiguration.Release, parsed.BuildConfiguration );
+
+        if ( multiThreaded )
+        {
+            Assert.True( parsed.MultiThreaded );
+        }
+    }
+
+    private static bool HasOption( string commandLine, string option ) => (" " + commandLine + " ").Contains( $" {option} ", StringComparison.Ordinal );
+
+    /// <summary>
+    /// Parses a command line of the <c>build</c> command with the same parser as <c>Build.ps1</c>.
+    /// </summary>
+    private static BuildSettings ParseBuildSettings( string commandLine )
+    {
+        BuildSettings? result = null;
+
+        var app = new CommandApp();
+
+        app.Configure(
+            config =>
+            {
+                config.PropagateExceptions();
+                config.AddDelegate<BuildSettings>( "build", ( _, s ) =>
+                {
+                    result = s;
+
+                    return 0;
+                } );
+            } );
+
+        Assert.Equal( 0, app.Run( commandLine.Split( ' ', StringSplitOptions.RemoveEmptyEntries ) ) );
+
+        return Assert.IsType<BuildSettings>( result );
     }
 
     /// <summary>

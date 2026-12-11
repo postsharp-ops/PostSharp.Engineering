@@ -60,10 +60,7 @@ namespace PostSharp.Engineering.BuildTools.Build
                 stringBuilder.Append( "--no-concurrency " );
             }
 
-            if ( this.MultiThreaded )
-            {
-                stringBuilder.Append( "--mt " );
-            }
+            this.AppendInheritedSettings( stringBuilder );
 
             if ( this.SolutionId != null )
             {
@@ -82,7 +79,7 @@ namespace PostSharp.Engineering.BuildTools.Build
 
             if ( this.DateTag != null )
             {
-                stringBuilder.Append( $"--if-older {this.DateTag} " );
+                AppendDateTag( stringBuilder, this.DateTag.Value );
             }
 
             if ( this.NoSign )
@@ -109,6 +106,51 @@ namespace PostSharp.Engineering.BuildTools.Build
             {
                 stringBuilder.Append( $"--user {this.UserName}" );
             }
+        }
+
+        /// <summary>
+        /// Appends the <c>--if-older</c> option.
+        /// </summary>
+        /// <remarks>
+        /// The value is joined to the option with <c>=</c>. The binary form of a local <see cref="DateTime"/> is negative, and
+        /// a separate argument that starts with <c>-</c> would be read as an option.
+        /// </remarks>
+        private static void AppendDateTag( StringBuilder stringBuilder, long dateTag )
+            => stringBuilder.Append( $"--if-older={dateTag} " );
+
+        /// <summary>
+        /// Appends the options that a recursive build passes on to the build of each local dependency.
+        /// <see cref="AppendSettings"/> and <see cref="GetDependencyBuildArguments"/> both call this method, so an option
+        /// added here reaches both command lines.
+        /// </summary>
+        private void AppendInheritedSettings( StringBuilder stringBuilder )
+        {
+            if ( this.MultiThreaded )
+            {
+                stringBuilder.Append( "--mt " );
+            }
+        }
+
+        /// <summary>
+        /// Gets the arguments of <c>Build.ps1</c> that build a local dependency during a recursive build.
+        /// </summary>
+        /// <param name="dateTag">The time at which the recursive build started. A dependency that has a newer build is not built again.</param>
+        /// <remarks>
+        /// The dependency inherits the environment of this process, so <c>ENG_MSBUILD_MT</c> reaches it without an argument.
+        /// The <c>--mt</c> argument is still required when the command line, and not the environment variable, enabled the
+        /// multithreaded mode.
+        /// </remarks>
+        internal string GetDependencyBuildArguments( DateTime dateTag )
+        {
+            var stringBuilder = new StringBuilder( "build " );
+
+            stringBuilder.Append( "--recursive " );
+            AppendDateTag( stringBuilder, dateTag.ToBinary() );
+            stringBuilder.Append( "--nologo " );
+            this.AppendConfiguration( stringBuilder );
+            this.AppendInheritedSettings( stringBuilder );
+
+            return stringBuilder.ToString().Trim();
         }
 
         [Description( "Creates a numbered build (typically for an internal CI build). This option is ignored when the build configuration is 'Public'." )]
@@ -240,23 +282,6 @@ namespace PostSharp.Engineering.BuildTools.Build
         /// </summary>
         internal static bool IsEnabledByEnvironmentVariable( string name )
             => Environment.GetEnvironmentVariable( name )?.Trim().ToLowerInvariant() is "true" or "1";
-
-        /// <summary>
-        /// Gets the arguments of <c>Build.ps1</c> that build a local dependency during a recursive build.
-        /// </summary>
-        /// <param name="dateTag">The time at which the recursive build started. A dependency that has a newer build is not built again.</param>
-        /// <remarks>
-        /// The dependency inherits the environment of this process, so <c>ENG_MSBUILD_MT</c> reaches it without an argument.
-        /// The <c>--mt</c> argument is still required when the command line, and not the environment variable, enabled the
-        /// multithreaded mode.
-        /// </remarks>
-        internal string GetDependencyBuildArguments( DateTime dateTag )
-        {
-            var arguments =
-                $"build --recursive --if-older={dateTag.ToBinary()} -c {this.BuildConfiguration.ToString().ToLowerInvariant()} --nologo";
-
-            return this.MultiThreaded ? arguments + " --mt" : arguments;
-        }
 
         public BuildSettings WithIncludeTests( bool value )
         {
